@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Plan {
+  FREE
+  PRO
+}
+
+model User {
+  id             String    @id @default(uuid())
+  name           String
+  email          String    @unique
+  passwordHash   String
+  avatarUrl      String?
+  role           Role      @default(USER)
+  plan           Plan      @default(FREE)
+
+  analysesCount  Int       @default(0)
+  lastAnalysisAt DateTime?
+
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  analyses       Analysis[]
+  refreshTokens  RefreshToken[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Analysis {
+  id             String   @id @default(uuid())
+  userId         String
+
+  jobTitle       String
+  companyName    String?
+  jobDescription String   @db.Text
+
+  resumeFileName String
+  resumeText     String   @db.Text
+
+  matchScore     Int
+  matchedSkills  Json
+  missingSkills  Json
+  suggestions    Json
+  aiModel        String   @default("gpt-4o-mini")
+
+  createdAt      DateTime @default(now())
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("analyses")
+}
