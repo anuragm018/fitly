@@ -70,7 +70,7 @@ model Analysis {
   matchedSkills  Json
   missingSkills  Json
   suggestions    Json
-  aiModel        String   @default("gpt-4o-mini")
+  aiModel        String   @default("gemini-3.5-flash-lite")
 
   createdAt      DateTime @default(now())
 
