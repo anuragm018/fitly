@@ -1,6 +1,11 @@
 // src/services/ai.service.js
 import { z } from 'zod';
-import { geminiApiKey, geminiConfigured, GEMINI_MODEL } from '../config/gemini.js';
+import {
+  groqApiKey,
+  groqConfigured,
+  GROQ_MODEL,
+  GROQ_BASE_URL,
+} from '../config/groq.js';
 import { ApiError } from '../utils/apiError.js';
 
 const AnalysisSchema = z.object({
@@ -25,33 +30,27 @@ Rules:
 - Suggestions must be concrete ("Add a project using TypeScript"), not generic.
 - Do not invent experience. Do not include markdown or commentary.`;
 
-const endpoint = (model) =>
-  `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+const endpoint = `${GROQ_BASE_URL}/chat/completions`;
 
 export const analyzeResume = async ({ resumeText, jobDescription, jobTitle }) => {
-  if (!geminiConfigured) {
+  if (!groqConfigured) {
     throw new ApiError(
       503,
-      'Gemini API key is not configured. Add a valid GEMINI_API_KEY to server/.env'
+      'Groq API key is not configured. Add a valid GROQ_API_KEY to server/.env'
     );
   }
 
   const body = {
-    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-    contents: [
+    model: GROQ_MODEL,
+    temperature: 0.2,
+    response_format: { type: 'json_object' },
+    messages: [
+      { role: 'system', content: SYSTEM_PROMPT },
       {
         role: 'user',
-        parts: [
-          {
-            text: `JOB TITLE: ${jobTitle}\n\nJOB DESCRIPTION:\n${jobDescription}\n\nRESUME:\n${resumeText}`,
-          },
-        ],
+        content: `JOB TITLE: ${jobTitle}\n\nJOB DESCRIPTION:\n${jobDescription}\n\nRESUME:\n${resumeText}`,
       },
     ],
-    generationConfig: {
-      temperature: 0.2,
-      responseMimeType: 'application/json',
-    },
   };
 
   const controller = new AbortController();
@@ -59,23 +58,23 @@ export const analyzeResume = async ({ resumeText, jobDescription, jobTitle }) =>
 
   let res;
   try {
-    res = await fetch(
-      `${endpoint(GEMINI_MODEL)}?key=${encodeURIComponent(geminiApiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      }
-    );
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${groqApiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
   } catch (err) {
     const aborted = err.name === 'AbortError';
-    console.error('Gemini request error:', aborted ? 'timed out' : err.message);
+    console.error('Groq request error:', aborted ? 'timed out' : err.message);
     throw new ApiError(
       502,
       aborted
-        ? 'Gemini API timed out. Please try again.'
-        : 'Could not reach Gemini API. Check your network and try again.'
+        ? 'Groq API timed out. Please try again.'
+        : 'Could not reach Groq API. Check your network and try again.'
     );
   } finally {
     clearTimeout(timeout);
@@ -84,22 +83,19 @@ export const analyzeResume = async ({ resumeText, jobDescription, jobTitle }) =>
   const rawBody = await res.text();
 
   if (!res.ok) {
-    console.error('Gemini error:', res.status, rawBody.slice(0, 500));
+    console.error('Groq error:', res.status, rawBody.slice(0, 500));
 
-    if (res.status === 400 && /API key not valid/i.test(rawBody)) {
-      throw new ApiError(502, 'Gemini API key is invalid. Update GEMINI_API_KEY in server/.env');
-    }
     if (res.status === 401 || res.status === 403) {
-      throw new ApiError(502, 'Gemini API key is invalid or lacks permission. Update GEMINI_API_KEY in server/.env');
+      throw new ApiError(
+        502,
+        'Groq API key is invalid or lacks permission. Update GROQ_API_KEY in server/.env'
+      );
     }
     if (res.status === 429) {
-      throw new ApiError(502, 'Gemini rate limit or quota exceeded. Check your Gemini account.');
-    }
-    if (res.status === 503) {
-      throw new ApiError(502, 'Gemini model is under high demand right now. Try again shortly.');
+      throw new ApiError(502, 'Groq rate limit or quota exceeded. Check your Groq account.');
     }
     if (res.status >= 500) {
-      throw new ApiError(502, 'Gemini service is unavailable right now. Try again shortly.');
+      throw new ApiError(502, 'Groq service is unavailable right now. Try again shortly.');
     }
     throw new ApiError(502, 'AI analysis failed. Try again.');
   }
@@ -111,14 +107,7 @@ export const analyzeResume = async ({ resumeText, jobDescription, jobTitle }) =>
     throw new ApiError(502, 'AI returned an invalid response. Try again.');
   }
 
-  if (data?.promptFeedback?.blockReason) {
-    throw new ApiError(502, `AI blocked this request: ${data.promptFeedback.blockReason}`);
-  }
-
-  const raw =
-    data?.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text || '')
-      .join('') ?? '';
+  const raw = data?.choices?.[0]?.message?.content ?? '';
 
   if (!raw.trim()) {
     throw new ApiError(502, 'AI returned an empty response. Try again.');
@@ -143,7 +132,7 @@ export const analyzeResume = async ({ resumeText, jobDescription, jobTitle }) =>
 
   return {
     ...result,
-    aiModel: GEMINI_MODEL,
-    tokensUsed: data?.usageMetadata?.totalTokenCount ?? 0,
+    aiModel: GROQ_MODEL,
+    tokensUsed: data?.usage?.total_tokens ?? 0,
   };
 };
