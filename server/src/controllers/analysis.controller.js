@@ -25,6 +25,7 @@ export const createAnalysis = async (req, res, next) => {
     }
 
     const dbUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!dbUser) throw new ApiError(401, 'User no longer exists');
     if (!canAnalyze(dbUser)) {
       throw new ApiError(429, `Free plan limit: ${FREE_DAILY_LIMIT} analyses/day. Upgrade to Pro.`);
     }

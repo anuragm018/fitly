@@ -7,6 +7,7 @@ import {
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
+  REFRESH_TOKEN_TTL_MS,
 } from '../utils/token.js';
 
 const REFRESH_COOKIE = 'refreshToken';
@@ -18,7 +19,7 @@ const cookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
   sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+  maxAge: REFRESH_TOKEN_TTL_MS,
 };
 
 // ─────────────────────────────────────────
@@ -76,7 +77,7 @@ export const login = async (req, res, next) => {
         tokenHash: hashToken(refreshToken),
         userAgent: req.headers['user-agent']?.slice(0, 500),
         ipAddress: req.ip?.slice(0, 45),
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
       },
     });
 
@@ -137,7 +138,7 @@ export const refresh = async (req, res, next) => {
         tokenHash: hashToken(newRefreshToken),
         userAgent: req.headers['user-agent']?.slice(0, 500),
         ipAddress: req.ip?.slice(0, 45),
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
       },
     });
 

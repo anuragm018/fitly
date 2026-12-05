@@ -1,16 +1,27 @@
 // src/middleware/errorHandler.js
 export const errorHandler = (err, req, res, next) => {
   const statusCode = err.statusCode || 500;
-  const message = err.message || 'Internal Server Error';
+  const isProd = process.env.NODE_ENV === 'production';
+  const isOperational = Boolean(err.isOperational);
 
-  if (process.env.NODE_ENV === 'development') {
-    console.error(`❌ ${statusCode}: ${message}`);
+  // Always log server errors; log client errors only outside production.
+  if (statusCode >= 500) {
+    console.error(`❌ ${statusCode}: ${err.message}`);
+    if (!isProd && err.stack) console.error(err.stack);
+  } else if (!isProd) {
+    console.error(`❌ ${statusCode}: ${err.message}`);
   }
+
+  // Never leak internal (non-operational) messages/stack in production.
+  const message =
+    isProd && statusCode >= 500 && !isOperational
+      ? 'Internal Server Error'
+      : err.message || 'Internal Server Error';
 
   res.status(statusCode).json({
     success: false,
     message,
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
+    ...(!isProd && { stack: err.stack }),
   });
 };
 
