@@ -32,9 +32,15 @@ app.use(cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
 
-// Health check (used by Render)
+// Health check (used by Render and uptime monitors)
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'Fitly API', time: new Date().toISOString() });
+  res.status(200).json({
+    success: true,
+    message: 'Fitly API is running',
+    status: 'OK',
+    service: 'Fitly API',
+    time: new Date().toISOString(),
+  });
 });
 
 app.use('/api/auth', authRoutes);
